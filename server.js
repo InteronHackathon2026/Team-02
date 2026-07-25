@@ -155,6 +155,18 @@ async function handleSubmissions(req, res) {
     return;
   }
 
+  if (req.method === "DELETE") {
+    const id = req.url.split("?")[0].split("/").filter(Boolean)[2];
+    if (!id) {
+      sendJson(res, 400, { error: "Missing submission id" });
+      return;
+    }
+    const index = doctorSubmissions.findIndex(item => item.id === id);
+    if (index !== -1) doctorSubmissions.splice(index, 1);
+    sendJson(res, 200, { submissions: doctorSubmissions });
+    return;
+  }
+
   if (req.method !== "POST") {
     sendJson(res, 405, { error: "Method not allowed" });
     return;
