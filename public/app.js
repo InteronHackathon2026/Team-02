@@ -21838,8 +21838,14 @@ var VisitReady = (() => {
   function uniq(items) {
     return [...new Set(items.filter(Boolean))];
   }
+  var HISTORY_RESET_KEY = "visitready.historyReset.v1";
   function loadHistory() {
     try {
+      if (!localStorage.getItem(HISTORY_RESET_KEY)) {
+        localStorage.removeItem(HISTORY_KEY);
+        localStorage.setItem(HISTORY_RESET_KEY, "1");
+        return [];
+      }
       return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
     } catch {
       return [];
@@ -21983,6 +21989,11 @@ var VisitReady = (() => {
     const response = await fetch("/api/submissions");
     return response.json();
   }
+  async function deleteSubmission(id) {
+    const response = await fetch(`/api/submissions/${id}`, { method: "DELETE" });
+    if (!response.ok) throw new Error("Failed to delete submission");
+    return response.json();
+  }
   function SummarySection({ badge, tone, title, children }) {
     return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: `section section-${tone}`, children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", { children: [
@@ -22014,17 +22025,12 @@ var VisitReady = (() => {
   }
   function loadHelpChats() {
     try {
-      const chats = JSON.parse(localStorage.getItem(HELP_CHATS_KEY) || "[]");
-      return Array.isArray(chats) ? chats : [];
+      localStorage.removeItem(HELP_CHATS_KEY);
     } catch {
-      return [];
     }
+    return [];
   }
-  function saveHelpChats(chats) {
-    try {
-      localStorage.setItem(HELP_CHATS_KEY, JSON.stringify(chats.slice(0, 30)));
-    } catch {
-    }
+  function saveHelpChats() {
   }
   function relativeTime(timestamp) {
     const diff = Date.now() - timestamp;
@@ -22206,7 +22212,17 @@ var VisitReady = (() => {
   function DoctorDashboard() {
     const [submissions, setSubmissions] = (0, import_react.useState)([]);
     const [selectedId, setSelectedId] = (0, import_react.useState)(null);
+    const [pendingDeleteId, setPendingDeleteId] = (0, import_react.useState)(null);
     const selected = submissions.find((item) => item.id === selectedId) || submissions[0];
+    async function removeSubmission(id) {
+      try {
+        const data = await deleteSubmission(id);
+        setSubmissions(data.submissions || []);
+        if (selectedId === id) setSelectedId(null);
+      } catch {
+      }
+      setPendingDeleteId(null);
+    }
     (0, import_react.useEffect)(() => {
       let active = true;
       async function load() {
@@ -22246,12 +22262,15 @@ var VisitReady = (() => {
               ] }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "count-pill", children: submissions.length })
             ] }),
-            submissions.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "empty", children: "No patient summaries yet. Send one from the patient view." }) : submissions.map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("article", { className: `entry-card ${selected?.id === item.id ? "active" : ""}`, children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", onClick: () => setSelectedId(item.id), children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "meta", children: new Date(item.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) }),
-              item.patientName,
-              " - ",
-              (item.summary?.symptoms || ["summary ready"]).slice(0, 3).join(", ")
-            ] }) }, item.id))
+            submissions.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "empty", children: "No patient summaries yet. Send one from the patient view." }) : submissions.map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", { className: `entry-card inbox-card ${selected?.id === item.id ? "active" : ""}`, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", onClick: () => setSelectedId(item.id), children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "meta", children: new Date(item.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) }),
+                item.patientName,
+                " - ",
+                (item.summary?.symptoms || ["summary ready"]).slice(0, 3).join(", ")
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "history-delete-btn inbox-delete-btn", "aria-label": "Delete this summary", title: "Delete this summary", onClick: () => setPendingDeleteId(item.id), children: "\u{1F5D1}" })
+            ] }, item.id))
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "output-panel", children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "output-heading", children: [
@@ -22281,7 +22300,24 @@ var VisitReady = (() => {
             ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "empty", children: "Open the patient view, generate a note, then send it to the doctor." })
           ] })
         ] })
-      ] })
+      ] }),
+      pendingDeleteId && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "guide-overlay", role: "dialog", "aria-modal": "true", "aria-label": "Confirm delete", onClick: () => setPendingDeleteId(null), children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "guide-modal sent-modal confirm-modal animated-panel", onClick: (event) => event.stopPropagation(), children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "guide-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "sent-headline", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "confirm-warn", "aria-hidden": "true", children: "!" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "section-label", children: "Delete summary" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "Are you sure?" })
+            ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "guide-close", onClick: () => setPendingDeleteId(null), "aria-label": "Cancel", children: "\u2715" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "microcopy", children: "You'll lose this patient's summary from the inbox. This can't be undone." }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "sent-footer", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "secondary", onClick: () => setPendingDeleteId(null), children: "Cancel" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "confirm-delete", onClick: () => removeSubmission(pendingDeleteId), children: "Delete" })
+        ] })
+      ] }) })
     ] });
   }
   function App() {
@@ -22305,6 +22341,8 @@ var VisitReady = (() => {
     const [voiceSupported, setVoiceSupported] = (0, import_react.useState)(false);
     const [voiceCapability, setVoiceCapability] = (0, import_react.useState)({ checked: false, hasSpeechApi: false, hasMicApi: false });
     const [showGuide, setShowGuide] = (0, import_react.useState)(false);
+    const [showSentModal, setShowSentModal] = (0, import_react.useState)(false);
+    const [pendingDeleteId, setPendingDeleteId] = (0, import_react.useState)(null);
     const recognitionRef = (0, import_react.useRef)(null);
     const voiceButtonRef = (0, import_react.useRef)(null);
     const currentStepIndex = (0, import_react.useMemo)(() => {
@@ -22379,6 +22417,10 @@ var VisitReady = (() => {
         images
       };
       setHistory((previous) => [item, ...previous].slice(0, 20));
+    }
+    function deleteHistoryItem(id) {
+      setHistory((previous) => previous.filter((item) => item.id !== id));
+      setPendingDeleteId(null);
     }
     async function runProcess(work, animate = true) {
       if (!animate) {
@@ -22557,6 +22599,7 @@ Original (${patientLanguage}): ${entryText}`;
         addHistoryItem("Sent to doctor", summary, handoffSourceText, imageAttachments);
         setSendStatus("Sent to doctor inbox.");
         setWorkspaceTab("handoff");
+        setShowSentModal(true);
       } catch {
         setSendStatus("Could not send. Make sure the local server is running.");
       }
@@ -22746,7 +22789,10 @@ Original (${patientLanguage}): ${entryText}`;
                   /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "meta", children: new Date(item.createdAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) }),
                   /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: item.type })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "count-pill", children: (item.images || []).length })
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "history-card-actions", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "count-pill", children: (item.images || []).length }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "history-delete-btn", "aria-label": "Delete this entry", title: "Delete this entry", onClick: () => setPendingDeleteId(item.id), children: "\u{1F5D1}" })
+                ] })
               ] }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: item.summary?.hpi || "Summary unavailable" }),
               (item.images || []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "image-grid compact", children: (item.images || []).map((image) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("figure", { children: [
@@ -22788,6 +22834,57 @@ Original (${patientLanguage}): ${entryText}`;
           ] })
         ] })
       ] }),
+      pendingDeleteId && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "guide-overlay", role: "dialog", "aria-modal": "true", "aria-label": "Confirm delete", onClick: () => setPendingDeleteId(null), children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "guide-modal sent-modal confirm-modal animated-panel", onClick: (event) => event.stopPropagation(), children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "guide-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "sent-headline", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "confirm-warn", "aria-hidden": "true", children: "!" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "section-label", children: "Delete entry" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "Are you sure?" })
+            ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "guide-close", onClick: () => setPendingDeleteId(null), "aria-label": "Cancel", children: "\u2715" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "microcopy", children: "You'll lose this day's symptoms. This can't be undone." }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "sent-footer", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "secondary", onClick: () => setPendingDeleteId(null), children: "Cancel" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "confirm-delete", onClick: () => deleteHistoryItem(pendingDeleteId), children: "Delete" })
+        ] })
+      ] }) }),
+      showSentModal && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "guide-overlay", role: "dialog", "aria-modal": "true", "aria-label": "Note sent to your doctor", onClick: () => setShowSentModal(false), children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "guide-modal sent-modal animated-panel", onClick: (event) => event.stopPropagation(), children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "guide-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "sent-headline", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "sent-check", "aria-hidden": "true", children: "\u2713" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "section-label", children: "Doctor handoff" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "Note sent to your doctor" })
+            ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "guide-close", onClick: () => setShowSentModal(false), "aria-label": "Close", children: "\u2715" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "microcopy", children: "Your summary is in the doctor's inbox. They'll review it before your visit \u2014 you don't need to do anything else right now." }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "sent-meanwhile", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "section-label", children: "In the meantime, you can" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", { className: "sent-actions", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", onClick: () => {
+              setWorkspaceTab("capture");
+              setShowSentModal(false);
+            }, children: "Add more details or a new symptom" }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", onClick: () => {
+              setWorkspaceTab("capture");
+              setShowSentModal(false);
+            }, children: "Attach an injury photo" }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", onClick: () => {
+              setWorkspaceTab("history");
+              setShowSentModal(false);
+            }, children: "Review what you've sent in History" }) })
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "sent-footer", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", { className: "secondary-link", href: "/doctor", children: "Open doctor inbox" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "sent-done", onClick: () => setShowSentModal(false), children: "Done" })
+        ] })
+      ] }) }),
       showGuide && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "guide-overlay", role: "dialog", "aria-modal": "true", "aria-label": "How VisitReady works", onClick: () => setShowGuide(false), children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "guide-modal animated-panel", onClick: (event) => event.stopPropagation(), children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "guide-head", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [

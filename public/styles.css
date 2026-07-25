@@ -4019,6 +4019,162 @@ button:hover {
   color: var(--teal-deep);
 }
 
+.sent-modal {
+  max-width: 460px;
+}
+
+.sent-headline {
+  align-items: center;
+  display: flex;
+  gap: 14px;
+}
+
+.sent-check {
+  align-items: center;
+  background: rgba(14, 156, 134, 0.12);
+  border-radius: 999px;
+  color: var(--teal-deep);
+  display: flex;
+  flex: 0 0 auto;
+  font-size: 22px;
+  font-weight: 700;
+  height: 44px;
+  justify-content: center;
+  width: 44px;
+}
+
+.sent-meanwhile {
+  background: rgba(14, 156, 134, 0.06);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+}
+
+.sent-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.sent-actions button {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--teal-deep);
+  cursor: pointer;
+  font: inherit;
+  padding: 10px 14px;
+  text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease;
+  width: 100%;
+}
+
+.sent-actions button:hover {
+  background: rgba(14, 156, 134, 0.08);
+  border-color: rgba(14, 156, 134, 0.5);
+}
+
+.sent-footer {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.sent-done {
+  background: var(--teal-deep);
+  border: none;
+  border-radius: 10px;
+  color: #ffffff;
+  cursor: pointer;
+  font: inherit;
+  padding: 10px 20px;
+}
+
+.sent-done:hover {
+  filter: brightness(1.05);
+}
+
+.history-card-actions {
+  align-items: center;
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.history-delete-btn {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  cursor: pointer;
+  display: flex;
+  flex: 0 0 auto;
+  font-size: 13px;
+  height: 30px;
+  justify-content: center;
+  line-height: 1;
+  min-height: 0;
+  padding: 0;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+  width: 30px;
+}
+
+.history-delete-btn:hover {
+  background: rgba(200, 60, 60, 0.08);
+  border-color: rgba(200, 60, 60, 0.5);
+  color: #c83c3c;
+}
+
+.confirm-warn {
+  align-items: center;
+  background: rgba(200, 60, 60, 0.12);
+  border-radius: 999px;
+  color: #c83c3c;
+  display: flex;
+  flex: 0 0 auto;
+  font-size: 22px;
+  font-weight: 700;
+  height: 44px;
+  justify-content: center;
+  width: 44px;
+}
+
+.confirm-delete {
+  background: #c83c3c;
+  border: none;
+  border-radius: 10px;
+  color: #ffffff;
+  cursor: pointer;
+  font: inherit;
+  padding: 10px 20px;
+}
+
+.confirm-delete:hover {
+  filter: brightness(1.05);
+}
+
+.inbox-card {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+}
+
+.inbox-card > button:first-child {
+  flex: 1 1 auto;
+}
+
+.inbox-card .inbox-delete-btn {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0;
+  width: 30px;
+}
+
 .guide-steps {
   display: flex;
   flex-direction: column;

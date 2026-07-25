@@ -134,8 +134,17 @@ function uniq(items) {
   return [...new Set(items.filter(Boolean))];
 }
 
+const HISTORY_RESET_KEY = "visitready.historyReset.v1";
+
 function loadHistory() {
   try {
+    // One-time reset: wipe any patient history saved by earlier builds, then
+    // resume normal persistence. The flag makes this run exactly once.
+    if (!localStorage.getItem(HISTORY_RESET_KEY)) {
+      localStorage.removeItem(HISTORY_KEY);
+      localStorage.setItem(HISTORY_RESET_KEY, "1");
+      return [];
+    }
     return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
   } catch {
     return [];
@@ -308,6 +317,12 @@ async function fetchSubmissions() {
   return response.json();
 }
 
+async function deleteSubmission(id) {
+  const response = await fetch(`/api/submissions/${id}`, { method: "DELETE" });
+  if (!response.ok) throw new Error("Failed to delete submission");
+  return response.json();
+}
+
 function SummarySection({ badge, tone, title, children }) {
   return (
     <section className={`section section-${tone}`}>
@@ -343,21 +358,20 @@ function delay(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+// HelpBot chats are session-only: they live in React state while the tab is
+// open and are intentionally not persisted, so every demo starts clean. This
+// also purges any chats saved by older builds that did write to localStorage.
 function loadHelpChats() {
   try {
-    const chats = JSON.parse(localStorage.getItem(HELP_CHATS_KEY) || "[]");
-    return Array.isArray(chats) ? chats : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveHelpChats(chats) {
-  try {
-    localStorage.setItem(HELP_CHATS_KEY, JSON.stringify(chats.slice(0, 30)));
+    localStorage.removeItem(HELP_CHATS_KEY);
   } catch {
     // Ignore storage failures (private mode, quota, etc.).
   }
+  return [];
+}
+
+function saveHelpChats() {
+  // No-op: HelpBot history is intentionally not persisted across sessions.
 }
 
 function relativeTime(timestamp) {
@@ -579,7 +593,19 @@ function HelpBot({ context = "patient" }) {
 function DoctorDashboard() {
   const [submissions, setSubmissions] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState(null);
   const selected = submissions.find(item => item.id === selectedId) || submissions[0];
+
+  async function removeSubmission(id) {
+    try {
+      const data = await deleteSubmission(id);
+      setSubmissions(data.submissions || []);
+      if (selectedId === id) setSelectedId(null);
+    } catch {
+      // Leave the list as-is; the next poll will resync from the server.
+    }
+    setPendingDeleteId(null);
+  }
 
   useEffect(() => {
     let active = true;
@@ -626,11 +652,12 @@ function DoctorDashboard() {
             {submissions.length === 0 ? (
               <div className="empty">No patient summaries yet. Send one from the patient view.</div>
             ) : submissions.map(item => (
-              <article className={`entry-card ${selected?.id === item.id ? "active" : ""}`} key={item.id}>
+              <article className={`entry-card inbox-card ${selected?.id === item.id ? "active" : ""}`} key={item.id}>
                 <button type="button" onClick={() => setSelectedId(item.id)}>
                   <span className="meta">{new Date(item.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
                   {item.patientName} - {(item.summary?.symptoms || ["summary ready"]).slice(0, 3).join(", ")}
                 </button>
+                <button type="button" className="history-delete-btn inbox-delete-btn" aria-label="Delete this summary" title="Delete this summary" onClick={() => setPendingDeleteId(item.id)}>🗑</button>
               </article>
             ))}
           </section>
@@ -669,6 +696,30 @@ function DoctorDashboard() {
           </section>
         </div>
       </section>
+
+      {pendingDeleteId && (
+        <div className="guide-overlay" role="dialog" aria-modal="true" aria-label="Confirm delete" onClick={() => setPendingDeleteId(null)}>
+          <div className="guide-modal sent-modal confirm-modal animated-panel" onClick={event => event.stopPropagation()}>
+            <div className="guide-head">
+              <div className="sent-headline">
+                <span className="confirm-warn" aria-hidden="true">!</span>
+                <div>
+                  <p className="section-label">Delete summary</p>
+                  <h2>Are you sure?</h2>
+                </div>
+              </div>
+              <button type="button" className="guide-close" onClick={() => setPendingDeleteId(null)} aria-label="Cancel">✕</button>
+            </div>
+
+            <p className="microcopy">You'll lose this patient's summary from the inbox. This can't be undone.</p>
+
+            <div className="sent-footer">
+              <button type="button" className="secondary" onClick={() => setPendingDeleteId(null)}>Cancel</button>
+              <button type="button" className="confirm-delete" onClick={() => removeSubmission(pendingDeleteId)}>Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
@@ -694,6 +745,8 @@ function App() {
   const [voiceSupported, setVoiceSupported] = useState(false);
   const [voiceCapability, setVoiceCapability] = useState({ checked: false, hasSpeechApi: false, hasMicApi: false });
   const [showGuide, setShowGuide] = useState(false);
+  const [showSentModal, setShowSentModal] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState(null);
   const recognitionRef = useRef(null);
   const voiceButtonRef = useRef(null);
 
@@ -782,6 +835,11 @@ function App() {
       images
     };
     setHistory(previous => [item, ...previous].slice(0, 20));
+  }
+
+  function deleteHistoryItem(id) {
+    setHistory(previous => previous.filter(item => item.id !== id));
+    setPendingDeleteId(null);
   }
 
   async function runProcess(work, animate = true) {
@@ -983,6 +1041,7 @@ function App() {
       addHistoryItem("Sent to doctor", summary, handoffSourceText, imageAttachments);
       setSendStatus("Sent to doctor inbox.");
       setWorkspaceTab("handoff");
+      setShowSentModal(true);
     } catch {
       setSendStatus("Could not send. Make sure the local server is running.");
     }
@@ -1184,7 +1243,10 @@ function App() {
                       <span className="meta">{new Date(item.createdAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
                       <h3>{item.type}</h3>
                     </div>
-                    <span className="count-pill">{(item.images || []).length}</span>
+                    <div className="history-card-actions">
+                      <span className="count-pill">{(item.images || []).length}</span>
+                      <button type="button" className="history-delete-btn" aria-label="Delete this entry" title="Delete this entry" onClick={() => setPendingDeleteId(item.id)}>🗑</button>
+                    </div>
                   </div>
                   <p>{item.summary?.hpi || "Summary unavailable"}</p>
                   {(item.images || []).length > 0 && (
@@ -1236,6 +1298,63 @@ function App() {
           </section>
         </div>
       </section>
+
+      {pendingDeleteId && (
+        <div className="guide-overlay" role="dialog" aria-modal="true" aria-label="Confirm delete" onClick={() => setPendingDeleteId(null)}>
+          <div className="guide-modal sent-modal confirm-modal animated-panel" onClick={event => event.stopPropagation()}>
+            <div className="guide-head">
+              <div className="sent-headline">
+                <span className="confirm-warn" aria-hidden="true">!</span>
+                <div>
+                  <p className="section-label">Delete entry</p>
+                  <h2>Are you sure?</h2>
+                </div>
+              </div>
+              <button type="button" className="guide-close" onClick={() => setPendingDeleteId(null)} aria-label="Cancel">✕</button>
+            </div>
+
+            <p className="microcopy">You'll lose this day's symptoms. This can't be undone.</p>
+
+            <div className="sent-footer">
+              <button type="button" className="secondary" onClick={() => setPendingDeleteId(null)}>Cancel</button>
+              <button type="button" className="confirm-delete" onClick={() => deleteHistoryItem(pendingDeleteId)}>Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showSentModal && (
+        <div className="guide-overlay" role="dialog" aria-modal="true" aria-label="Note sent to your doctor" onClick={() => setShowSentModal(false)}>
+          <div className="guide-modal sent-modal animated-panel" onClick={event => event.stopPropagation()}>
+            <div className="guide-head">
+              <div className="sent-headline">
+                <span className="sent-check" aria-hidden="true">✓</span>
+                <div>
+                  <p className="section-label">Doctor handoff</p>
+                  <h2>Note sent to your doctor</h2>
+                </div>
+              </div>
+              <button type="button" className="guide-close" onClick={() => setShowSentModal(false)} aria-label="Close">✕</button>
+            </div>
+
+            <p className="microcopy">Your summary is in the doctor's inbox. They'll review it before your visit — you don't need to do anything else right now.</p>
+
+            <div className="sent-meanwhile">
+              <p className="section-label">In the meantime, you can</p>
+              <ul className="sent-actions">
+                <li><button type="button" onClick={() => { setWorkspaceTab("capture"); setShowSentModal(false); }}>Add more details or a new symptom</button></li>
+                <li><button type="button" onClick={() => { setWorkspaceTab("capture"); setShowSentModal(false); }}>Attach an injury photo</button></li>
+                <li><button type="button" onClick={() => { setWorkspaceTab("history"); setShowSentModal(false); }}>Review what you've sent in History</button></li>
+              </ul>
+            </div>
+
+            <div className="sent-footer">
+              <a className="secondary-link" href="/doctor">Open doctor inbox</a>
+              <button type="button" className="sent-done" onClick={() => setShowSentModal(false)}>Done</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showGuide && (
         <div className="guide-overlay" role="dialog" aria-modal="true" aria-label="How VisitReady works" onClick={() => setShowGuide(false)}>
